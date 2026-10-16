@@ -14,6 +14,7 @@ explorer-backend — explorer 项目的 FastAPI 后端，替换 explorer-web 前
 
 ## Critical Rules
 
+- **统一响应包络（方案 B）**：所有响应恒 HTTP 200 + `{code, message, data}`（`app/schemas.py` 的 `ApiResponse` 泛型）。错误一律 `raise ApiError(code, message)`（`app/exceptions.py`），全局 handler 兜住 FastAPI 内置 404/405/422/500——**不要在路由里直接返回 JSONResponse 或 HTTPException**。错误码常量与前端 `requestErrorConfig.ts` 对齐，改码先同步两端
 - **契约由 OpenAPI 驱动**：`app/schemas.py` 的模型名就是前端 `API.*` 类型名（契约锚点），`operation_id` 决定前端函数名、`tags` 决定文件拆分。接口/模型变更后需同步前端：`curl -s http://127.0.0.1:8002/openapi.json > ../explorer-web/config/oneapi.json` 再让前端跑 `npm run openapi`
 - **数据持久化只走 `app/storage.py`**：不要在路由里直接读写 JSON 文件
 - **种子数据改 `app/seed.py`**：`data/` 不入库（.gitignore），删除后首次请求会用种子重建

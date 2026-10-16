@@ -3,7 +3,8 @@
 explorer 项目的 FastAPI 后端服务，用于替换前端（explorer-web）的开发期 mock。
 
 - **无数据库**：业务数据存储为 `data/` 目录下的 JSON 文件，首次运行自动用种子数据创建
-- **OpenAPI 契约驱动**：REST 风格接口，`/openapi.json` 快照供前端 `npm run openapi` 生成类型安全的服务层
+- **统一响应包络**：所有响应恒 HTTP 200 + `{code, message, data}`，错误码见下文
+- **OpenAPI 契约驱动**：`/openapi.json` 快照供前端 `npm run openapi` 生成类型安全的服务层
 - **Token 鉴权**：登录返回 `token`，后续请求携带 `Authorization: Bearer <token>`；会话存内存，服务重启后需重新登录
 
 ## 快速开始
@@ -46,19 +47,47 @@ explorer-backend/
 └── requirements.txt
 ```
 
+## 统一响应包络（方案 B）
+
+**所有响应恒为 HTTP 200**，body 只有一种形状：
+
+```json
+{ "code": 0, "message": "ok", "data": { ... } }   // 成功
+{ "code": 40401, "message": "规则 999 不存在", "data": null }  // 失败
+```
+
+- `code`：`0` 成功；非 0 为错误码，前三位对齐 HTTP 语义
+- `message`：人可读中文，前端可直接 toast
+- `data`：成功时的资源（强类型），失败恒为 `null`（校验失败时放字段明细）
+
+错误码定义在 `app/exceptions.py`，与前端 `requestErrorConfig.ts` 对齐：
+
+| code | 含义 | 场景 |
+| --- | --- | --- |
+| `40100` | 未登录 | token 缺失/失效（前端清凭证跳登录页） |
+| `40101` | 登录失败 | 账号密码错误（登录页内联展示，不全局 toast） |
+| `40400` | 资源不存在 | 路径错误 |
+| `40401` | 规则不存在 | PUT/DELETE 的 key 找不到 |
+| `40500` | 方法不允许 | — |
+| `42200` | 参数校验失败 | `data` 放 `{field, msg}[]` 明细 |
+| `50000` | 服务内部错误 | 未捕获异常（开发期带原因） |
+
+> 所有错误出口（业务 `ApiError`、FastAPI 内置 404/405、参数校验 422、未捕获异常）
+> 都经全局 handler 统一转包络，见 `app/exceptions.py`。
+
 ## 接口一览
 
-| 方法 | 路径 | 鉴权 | 说明 |
+| 方法 | 路径 | 鉴权 | data 内容 |
 | --- | --- | --- | --- |
-| POST | `/api/login/account` | 无 | 登录，成功返回 `{status, type, currentAuthority, token}` |
-| GET | `/api/currentUser` | Bearer | 当前用户信息；未登录返回 401 并由前端跳转登录页 |
-| POST | `/api/login/outLogin` | Bearer | 登出（注销 token） |
-| GET | `/api/login/captcha` | 无 | 获取验证码（演示用） |
-| GET | `/api/rule` | 无 | 规则分页查询：`current` / `pageSize` / `name` / `sorter` / `filter` |
-| POST | `/api/rule` | 无 | 新建规则，请求体 `{name, desc}`，新 key = max+1 且插到首位 |
-| PUT | `/api/rule/{key}` | 无 | 更新规则 `{name, desc}`，key 不存在返回 404 |
-| DELETE | `/api/rule/{key}` | 无 | 删除规则，成功返回 204；key 不存在返回 404 |
-| GET | `/api/health` | 无 | 健康检查 |
+| POST | `/api/login/account` | 无 | 登录结果 `{type, currentAuthority, token}`；失败抛 40101 |
+| GET | `/api/currentUser` | Bearer | 用户资料 + 权限；未登录抛 40100 |
+| POST | `/api/login/outLogin` | Bearer | 空对象（注销 token） |
+| GET | `/api/login/captcha` | 无 | 演示验证码字符串 |
+| GET | `/api/rule` | 无 | 分页 `{data, total, success, pageSize, current}`；参数：`current`/`pageSize`/`name`/`sorter`/`filter` |
+| POST | `/api/rule` | 无 | 新建的规则行（请求体 `{name, desc}`，新 key = max+1 且插到首位） |
+| PUT | `/api/rule/{key}` | 无 | 更新后的规则行；key 不存在抛 40401 |
+| DELETE | `/api/rule/{key}` | 无 | 恒为 `null`；key 不存在抛 40401 |
+| GET | `/api/health` | 无 | `{status: "ok"}` |
 
 > 批量删除没有专门端点，前端用 `Promise.all` 逐条并发调用 DELETE。
 
