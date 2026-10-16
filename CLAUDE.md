@@ -14,7 +14,7 @@ explorer-backend — explorer 项目的 FastAPI 后端，替换 explorer-web 前
 
 ## Critical Rules
 
-- **响应契约必须与前端页面对齐**：接口路径、字段名、响应结构参考 `../explorer-web/mock/` 与 `../explorer-web/src/services/ant-design-pro/`。改契约前先确认前端消费方
+- **契约由 OpenAPI 驱动**：`app/schemas.py` 的模型名就是前端 `API.*` 类型名（契约锚点），`operation_id` 决定前端函数名、`tags` 决定文件拆分。接口/模型变更后需同步前端：`curl -s http://127.0.0.1:8002/openapi.json > ../explorer-web/config/oneapi.json` 再让前端跑 `npm run openapi`
 - **数据持久化只走 `app/storage.py`**：不要在路由里直接读写 JSON 文件
 - **种子数据改 `app/seed.py`**：`data/` 不入库（.gitignore），删除后首次请求会用种子重建
 - **鉴权**：登录签发 token（`app/auth.py` 内存会话），受保护接口用 `Header` 取 Authorization 解析
@@ -24,7 +24,9 @@ explorer-backend — explorer 项目的 FastAPI 后端，替换 explorer-web 前
 
 **入口** `app/main.py`：FastAPI 实例、CORS（放行 localhost:8000）、路由注册、`/api/health`。
 
-**路由** `app/routers/user.py`（登录/当前用户/登出/验证码）、`app/routers/rule.py`（规则表格 CRUD，POST 请求体用 `method` 字段区分 post/update/delete）。
+**路由** `app/routers/user.py`（登录/当前用户/登出/验证码）、`app/routers/rule.py`（规则表格 REST CRUD：`GET/POST /api/rule`、`PUT/DELETE /api/rule/{key}`，批量删除由前端逐条并发）。
+
+**模型** `app/schemas.py`：全部 Pydantic 响应/请求模型，命名对齐前端 `API.*` 类型（RuleListItem、CurrentUser、LoginResult 等）。
 
 **存储** `app/storage.py`：`load(name, seed)` / `save(name, data)`，原子写（tmp + rename）+ 线程锁；每请求读文件，改 JSON 即时生效。
 

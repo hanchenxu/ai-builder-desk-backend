@@ -3,7 +3,7 @@
 explorer 项目的 FastAPI 后端服务，用于替换前端（explorer-web）的开发期 mock。
 
 - **无数据库**：业务数据存储为 `data/` 目录下的 JSON 文件，首次运行自动用种子数据创建
-- **契约对齐 mock**：接口路径与响应结构与 `explorer-web/mock/` 完全一致，前端零改动即可切换
+- **OpenAPI 契约驱动**：REST 风格接口，`/openapi.json` 快照供前端 `npm run openapi` 生成类型安全的服务层
 - **Token 鉴权**：登录返回 `token`，后续请求携带 `Authorization: Bearer <token>`；会话存内存，服务重启后需重新登录
 
 ## 快速开始
@@ -37,10 +37,11 @@ explorer-backend/
 │   ├── config.py     # 配置（DATA_DIR / HOST / PORT，环境变量可覆盖）
 │   ├── storage.py    # JSON 文件存储层（原子写 + 线程锁 + 首次种子）
 │   ├── auth.py       # 内存会话：token 签发 / 反查 / 注销
-│   ├── seed.py       # data/ 种子数据（与前端 mock 数据一致）
+│   ├── schemas.py    # Pydantic 模型（模型名即前端 API.* 类型名，契约锚点）
+│   ├── seed.py       # data/ 种子数据
 │   └── routers/
 │       ├── user.py   # 登录 / 当前用户 / 登出 / 验证码
-│       └── rule.py   # 规则表格查询与增删改
+│       └── rule.py   # 规则表格 REST CRUD
 ├── data/             # 运行时生成，不入库（删掉后会用种子数据重建）
 └── requirements.txt
 ```
@@ -54,8 +55,12 @@ explorer-backend/
 | POST | `/api/login/outLogin` | Bearer | 登出（注销 token） |
 | GET | `/api/login/captcha` | 无 | 获取验证码（演示用） |
 | GET | `/api/rule` | 无 | 规则分页查询：`current` / `pageSize` / `name` / `sorter` / `filter` |
-| POST | `/api/rule` | 无 | 规则增删改：请求体 `method` = `post` / `update` / `delete` |
+| POST | `/api/rule` | 无 | 新建规则，请求体 `{name, desc}`，新 key = max+1 且插到首位 |
+| PUT | `/api/rule/{key}` | 无 | 更新规则 `{name, desc}`，key 不存在返回 404 |
+| DELETE | `/api/rule/{key}` | 无 | 删除规则，成功返回 204；key 不存在返回 404 |
 | GET | `/api/health` | 无 | 健康检查 |
+
+> 批量删除没有专门端点，前端用 `Promise.all` 逐条并发调用 DELETE。
 
 ## 演示账号
 
@@ -72,13 +77,18 @@ explorer-backend/
 
 ```bash
 # 前端（explorer-web/，需 Node ≥ 22）
-npm run dev        # MOCK=none，/api/** 代理到 8002
+npm start          # dev server 8000，/api/** 代理到 8002
 
 # 后端（explorer-backend/）
 uv run uvicorn app.main:app --reload --port 8002
 ```
 
-> `npm start` 仍走前端本地 mock，两者互不影响，可作对照。
+接口契约变更后，把 FastAPI 的 `/openapi.json` 快照同步到前端再重新生成服务层：
+
+```bash
+curl -s http://127.0.0.1:8002/openapi.json > ../explorer-web/config/oneapi.json
+cd ../explorer-web && npm run openapi   # 重新生成 src/services/explorer-web/
+```
 
 ## 数据说明
 
