@@ -1,21 +1,27 @@
-"""explorer-backend 入口。
+"""ai-builder-desk-backend 入口。
 
-替换 explorer-web 前端 mock 服务的 FastAPI 后端：
-- 数据存储为 data/ 下的 JSON 文件（无数据库）
+替换 ai-builder-desk-web 前端 mock 服务的 FastAPI 后端：
+- 数据存储为 SQLite（data/ai-builder-desk.db，SQLAlchemy 2.0 async，见 app/db.py）
 - 统一响应包络（HTTP 恒 200 + {code, message, data}），见 app/schemas.py 与 app/exceptions.py
 """
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from .db import lifespan
 from .exceptions import register_exception_handlers
-from .routers import rule, user
+from .routers import case_directory, case_library, constant, test_case, user
 from .schemas import HealthResponse
 
 app = FastAPI(
-    title="explorer-backend",
-    description="explorer 项目后端：JSON 文件存储，替换前端 mock 服务",
+    # 注意：title/description/version 一字不能动——它们原样进入 openapi.json
+    # 的 info 块，是前端契约（config/oneapi.json）的一部分；文案过时的
+    # 问题在 README/CLAUDE.md 层面解决
+    title="ai-builder-desk-backend",
+    description="ai-builder-desk 项目后端：SQLite 存储，替换前端 mock 服务",
     version="0.2.0",
+    # 启动时建表+播种（幂等），退出时释放连接池
+    lifespan=lifespan,
 )
 
 # 3.0 而非 3.1：前端 openapi 代码生成器（@umijs/openapi）对 3.1 的
@@ -36,7 +42,10 @@ app.add_middleware(
 )
 
 app.include_router(user.router)
-app.include_router(rule.router)
+app.include_router(constant.router)
+app.include_router(case_library.router)
+app.include_router(case_directory.router)
+app.include_router(test_case.router)
 
 
 @app.get("/api/health", tags=["health"], operation_id="health")

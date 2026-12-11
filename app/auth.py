@@ -1,32 +1,26 @@
-"""内存会话管理。
+"""密码哈希与 Bearer token 解析。
 
-登录成功签发随机 token（secrets.token_urlsafe），currentUser 凭
-Authorization: Bearer <token> 反查用户名。会话只存在内存里：
-服务重启后全部失效，用户需重新登录——开发期可接受，也避免把
-会话这种临时状态写进 JSON 数据文件。
+会话已落库（sessions 表，重启不失效），签发/反查/吊销见 app/storage.py；
+本模块只保留无状态工具：bcrypt 包装与 Authorization 头解析。
+选 bcrypt 而非 passlib：后者已停止维护，与 bcrypt 4.x 存在兼容问题。
 """
 
-import secrets
-
-# token -> username
-_sessions: dict[str, str] = {}
+import bcrypt
 
 
-def create_token(username: str) -> str:
-    token = secrets.token_urlsafe(32)
-    _sessions[token] = username
-    return token
+def hash_password(password: str) -> str:
+    """明文 → bcrypt 哈希（60 字符，含盐）。"""
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("ascii")
 
 
-def resolve_user(token: str | None) -> str | None:
-    if not token:
-        return None
-    return _sessions.get(token)
-
-
-def revoke(token: str | None) -> None:
-    if token:
-        _sessions.pop(token, None)
+def verify_password(password: str, password_hash: str) -> bool:
+    """校验明文与哈希是否匹配。哈希串损坏（手工改库）按不匹配处理。"""
+    try:
+        return bcrypt.checkpw(
+            password.encode("utf-8"), password_hash.encode("ascii")
+        )
+    except ValueError:
+        return False
 
 
 def bearer_token(authorization: str | None) -> str | None:

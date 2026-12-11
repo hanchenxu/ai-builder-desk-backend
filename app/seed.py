@@ -1,16 +1,11 @@
-"""data/ 目录 JSON 文件的种子数据，内容与前端 mock 保持一致。
+"""用户默认资料模板。
 
-- 用户资料对应 explorer-web/mock/utils.ts 的 defaultUser
-- 规则数据对应 explorer-web/mock/listTableList.ts 的 genList(1, 100)
+- DEFAULT_PROFILE 对应 ai-builder-desk-web/mock 时代的 defaultUser，
+  现仅作为注册新用户 default_profile() 的头像/地理信息来源
+- constants 表无种子数据（纯业务表，内容全部由用户经接口创建）
 """
 
-import random
-from datetime import date
-
-AVATARS = [
-    "https://gw.alipayobjects.com/zos/rmsportal/eeHMaZBwmTvLdIwMfBpg.png",
-    "https://gw.alipayobjects.com/zos/rmsportal/udxAbMEhpwthVVcjLXik.png",
-]
+import secrets
 
 # 与前端 mock 的 defaultUser 一致
 DEFAULT_PROFILE = {
@@ -41,44 +36,23 @@ DEFAULT_PROFILE = {
 }
 
 
-def seed_users() -> list[dict]:
-    """两个演示账号，密码明文存储（开发期约定，接数据库时再改造）。"""
-    return [
-        {
-            "username": "admin",
-            "password": "ant.design",
-            "access": "admin",
-            "profile": DEFAULT_PROFILE,
-        },
-        {
-            "username": "user",
-            "password": "ant.design",
-            "access": "user",
-            "profile": DEFAULT_PROFILE,
-        },
-    ]
-
-
-def seed_rules() -> list[dict]:
-    """100 条规则，字段与 mock/listTableList.ts 的生成逻辑一致。"""
-    today = date.today().isoformat()
-    rules = []
-    for index in range(100):
-        rules.append(
-            {
-                "key": index,
-                "disabled": index % 6 == 0,
-                "href": "https://ant.design",
-                "avatar": AVATARS[index % 2],
-                "name": f"TradeCode {index}",
-                "owner": "曲丽丽",
-                "desc": "这是一段描述",
-                "callNo": random.randint(0, 999),
-                "status": random.randint(0, 9) % 4,
-                "updatedAt": today,
-                "createdAt": today,
-                "progress": random.randint(1, 100),
-            }
-        )
-    rules.reverse()  # mock 中 unshift 语义：key 大的在前
-    return rules
+def default_profile(username: str, email: str) -> dict:
+    """注册新用户的初始 profile：14 个键全给（CurrentUser 全字段必填，
+    缺键会让 currentUser 端点构造 CurrentUser(**profile) 时 TypeError→500）。
+    avatar/geographic 复用 DEFAULT_PROFILE（嵌套结构无合理空值）。"""
+    return {
+        "name": username,
+        "avatar": DEFAULT_PROFILE["avatar"],
+        "userid": secrets.token_hex(4),
+        "email": email,
+        "signature": "",
+        "title": "",
+        "group": "",
+        "tags": [],
+        "notifyCount": 0,
+        "unreadCount": 0,
+        "country": "China",
+        "geographic": DEFAULT_PROFILE["geographic"],
+        "address": "",
+        "phone": "",
+    }
